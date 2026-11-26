@@ -77,3 +77,20 @@ test_that("seeds must be finite integers", {
   expect_error(erp(X, anchors, pool, 12, n_iter = 2, iteration_seeds = c(1, NA), marker_features = markers, verbose = FALSE), "iteration_seeds")
   expect_error(erp(X, anchors, pool, 12, n_iter = 2, dmm_seed = 1.5, marker_features = markers, verbose = FALSE), "dmm_seed")
 })
+
+test_that("erp with `strata` draws stratified complements of exactly n_complementary", {
+  st <- stats::setNames(rep(c("g1", "g2", "g3"), length.out = length(pool)), rev(pool))   # any order of names
+  r <- erp(X, anchors, pool, n_complementary = 13, n_iter = 3, marker_features = markers,
+           verbose = FALSE, keep_fits = FALSE, strata = st)
+  expect_identical(r$params$draw, "stratified")
+  for (ix in r$index) {
+    expect_length(ix, 13); expect_false(anyDuplicated(ix) > 0)
+    expect_equal(as.vector(table(factor(st[pool[ix]], levels = c("g1", "g2", "g3")))), c(5, 4, 4))
+  }
+  expect_identical(r$index[[2]], match(stratified_subsample(stats::setNames(st[pool], pool), seed = 2, size = 13), pool))
+  expect_false(anyNA(r$assignments[anchors, ]))
+  expect_error(erp(X, anchors, pool, 13, n_iter = 1, marker_features = markers, verbose = FALSE,
+                   strata = st[-1]), "no stratum")
+  r0 <- erp(X, anchors, pool, 13, n_iter = 1, marker_features = markers, verbose = FALSE, keep_fits = FALSE)
+  expect_identical(r0$params$draw, "simple random")
+})

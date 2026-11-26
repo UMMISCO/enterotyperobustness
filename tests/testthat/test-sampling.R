@@ -39,3 +39,18 @@ test_that("stratified_subsample sorts classes in the C locale and rejects duplic
   expect_error(stratified_subsample(dup, 0.5, seed = 1), "duplicated")
   expect_error(stratified_subsample(cl, 0.5, seed = 1, class_order = c("a", "b")), "every class")
 })
+
+test_that("stratified_subsample with `size` draws exactly `size` samples, proportions kept", {
+  classes <- stats::setNames(rep(c("1", "1 RH", "2a", "8"), c(50, 10, 30, 110)), sprintf("s%03d", 1:200))
+  for (n in c(1, 7, 60, 86, 135, 199)) {
+    ids <- stratified_subsample(classes, seed = 3, size = n)
+    expect_length(ids, n); expect_false(anyDuplicated(ids) > 0)
+    q <- as.vector(table(factor(classes[ids], levels = c("1", "1 RH", "2a", "8"))))
+    expect_true(all(abs(q - c(50, 10, 30, 110) / 200 * n) < 1))     # each quota within one of its share
+  }
+  # where the 2022 rounding already adds up, `size` gives the same quotas (and the same draw)
+  expect_identical(stratified_subsample(classes, seed = 505, size = 60), stratified_subsample(classes, 0.3, seed = 505))
+  expect_error(stratified_subsample(classes, 0.3, seed = 1, size = 60), "either")
+  expect_error(stratified_subsample(classes, seed = 1), "either")
+  expect_error(stratified_subsample(classes, seed = 1, size = 201), "without replacement")
+})

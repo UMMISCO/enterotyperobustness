@@ -49,8 +49,9 @@ earlier ones under `out/`:
 | `09_alt_clustering_PAM_JSD.R` | ERPM repeated with PAM on Jensen-Shannon distance: are ERP-core individuals more robust than ERP-variable ones under a clustering independent of DMM (R1 major 2)? | `METACARDIS_DATA`, `out/cache`, mirror figure objects |
 | `10_alt_K.R` | ERPM with K = 3 and K = 5 DMM components matched to full-cohort reference fits (R1 minor 4). | `METACARDIS_DATA`, `out/cache`, mirror figure objects |
 | `11_erpm_tests.R` | Design-aware tests for Figures 3A, 3B, 4A and 4B (replace the per-fraction Kruskal-Wallis/Dunn tests). Not run by `run_all.sh`. | `out/cache`, mirror figure objects |
+| `12_erp_stratified_complement.R` | Isolates composition: for each anchor set, an ERP condition whose complementary samples (86, 135 or 125) are drawn by stratified random sampling (clinical group proportions, exact size) from the rest of the cohort, compared with the own-group condition under the rank and the matched naming (permutation Chi-square, McNemar, paired Wilcoxon), with every published condition of the anchor set placed against it. | `METACARDIS_DATA`, mirror |
 
-`run_all.sh` runs 00 to 10 in order (00b, 02b, 11 and `reproduce_figures.R` are run separately, after it) with one log per script under `out/logs/`
+`run_all.sh` runs 00 to 10 and 12 in order (00b, 02b, 11 and `reproduce_figures.R` are run separately, after it) with one log per script under `out/logs/`
 and an MD5 manifest of every output (`out/output_manifest.txt`):
 
 ```bash

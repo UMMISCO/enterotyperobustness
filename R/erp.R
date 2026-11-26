@@ -37,6 +37,17 @@
 #' @param dmm_seed Seed passed to `dmn()` in every iteration (314 in the paper).
 #' @param replace `"auto"` (with replacement only if the pool is smaller than
 #'   `n_complementary`, as the 2022 runs did), `"never"` or `"always"`.
+#' @param strata Optional class labels (clinical groups) **named by sample ID**,
+#'   covering every sample of `complementary`. When given, each iteration draws
+#'   the `n_complementary` pool samples by stratified random sampling, as ERPM
+#'   draws its fractions: [stratified_subsample()] with `size = n_complementary`,
+#'   so that the pool's class proportions are kept and the draw has exactly
+#'   `n_complementary` samples; within a class, the draw order follows the
+#'   order of `complementary`. Used to build a composition-neutral ERP
+#'   condition (the anchors with a cohort-like complement). `NULL` (default,
+#'   the published analyses): simple random sampling with [draw_complementary()].
+#' @param strata_order Order in which the classes are drawn; default as in
+#'   [stratified_subsample()].
 #' @param annotate `"rank"` (published heuristic) or `"match"` (centroid
 #'   matching against `reference`); see [annotate_clusters()].
 #' @param reference Centroids for `annotate = "match"`; see [reference_centroids()].
@@ -77,7 +88,8 @@ erp <- function(abundance, anchors, complementary,
                 replace = c("auto", "never", "always"),
                 annotate = c("rank", "match"), reference = NULL, extra_checks = NULL,
                 integerise = c("trunc", "round", "none"),
-                n_cores = 1, keep_fits = TRUE, verbose = TRUE) {
+                n_cores = 1, keep_fits = TRUE, verbose = TRUE,
+                strata = NULL, strata_order = NULL) {
   abundance <- check_abundance(abundance)
   anchors <- check_samples(anchors, abundance, "anchors")
   complementary <- check_samples(complementary, abundance, "complementary")
@@ -107,9 +119,23 @@ erp <- function(abundance, anchors, complementary,
             n_complementary, "): sampling with replacement.")
   }
 
-  index <- lapply(seq_len(n_iter), function(i) {
-    draw_complementary(complementary, n_complementary, iteration_seeds[i], use_replace)
-  })
+  if (is.null(strata)) {
+    index <- lapply(seq_len(n_iter), function(i) {
+      draw_complementary(complementary, n_complementary, iteration_seeds[i], use_replace)
+    })
+  } else {
+    if (is.null(names(strata)) || any(names(strata) == "")) stop("`strata` must be named by sample ID.")
+    miss <- setdiff(complementary, names(strata))
+    if (length(miss)) stop(length(miss), " complementary sample(s) have no stratum, e.g. ", miss[1])
+    strata <- stats::setNames(as.character(strata[complementary]), complementary)   # pool order
+    if (anyNA(strata)) stop("`strata` is NA for ", sum(is.na(strata)), " complementary sample(s).")
+    if (is.null(strata_order)) strata_order <- sort(unique(strata), method = "radix")
+    index <- lapply(seq_len(n_iter), function(i) {
+      ids <- stratified_subsample(strata, seed = iteration_seeds[i], class_order = strata_order,
+                                  replace = use_replace, size = n_complementary)
+      match(ids, complementary)
+    })
+  }
   id_list <- lapply(index, function(ix) c(anchors, complementary[ix]))
 
   runs <- run_dmm_iterations(abundance, id_list, K, dmm_seed, integerise,
@@ -123,7 +149,10 @@ erp <- function(abundance, anchors, complementary,
                      iteration_seeds = iteration_seeds, dmm_seed = dmm_seed,
                      annotate = annotate, integerise = integerise,
                      marker_features = marker_features,
-                     has_diversity = !is.null(diversity), extra_checks = names(extra_checks))
+                     has_diversity = !is.null(diversity), extra_checks = names(extra_checks),
+                     draw = if (is.null(strata)) "simple random" else "stratified",
+                     strata_order = strata_order,
+                     strata_sizes = if (is.null(strata)) NULL else table(factor(strata, levels = strata_order)))
   class(out) <- c("erp_result", "dmm_iterations")
   out
 }

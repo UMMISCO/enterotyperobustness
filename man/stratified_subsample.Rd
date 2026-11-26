@@ -6,10 +6,11 @@
 \usage{
 stratified_subsample(
   classes,
-  fraction,
+  fraction = NULL,
   seed,
   class_order = sort(unique(as.character(classes)), method = "radix"),
-  replace = FALSE
+  replace = FALSE,
+  size = NULL
 )
 }
 \arguments{
@@ -30,6 +31,13 @@ draw order follows the order of \code{names(classes)} (bioclinical row order in
 the 2022 runs), so that order matters for reproduction too.}
 
 \item{replace}{Sample with replacement (never in the published analyses).}
+
+\item{size}{Alternative to \code{fraction}: draw exactly \code{size} samples. The class
+quotas are then the class proportions times \code{size}, rounded by the largest
+remainder method so that they add up to \code{size} (remainder ties go to the
+class drawn first in \code{class_order}). Not used by the published analyses;
+used to draw stratified complementary sets of a fixed size for \code{\link[=erp]{erp()}}
+(\code{strata}). Give either \code{fraction} or \code{size}.}
 }
 \value{
 Character vector of drawn sample IDs, in draw order.
@@ -44,4 +52,5 @@ shared, so the order matters for reproduction).
 \examples{
 classes <- stats::setNames(rep(c("1", "2a", "2b"), c(10, 6, 4)), sprintf("s\%02d", 1:20))
 stratified_subsample(classes, 0.5, seed = 1)
+stratified_subsample(classes, seed = 1, size = 7)
 }

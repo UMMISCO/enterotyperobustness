@@ -25,7 +25,9 @@ erp(
   integerise = c("trunc", "round", "none"),
   n_cores = 1,
   keep_fits = TRUE,
-  verbose = TRUE
+  verbose = TRUE,
+  strata = NULL,
+  strata_order = NULL
 )
 }
 \arguments{
@@ -78,6 +80,19 @@ not depend on it.}
 ERP condition). Needed for centroid matching after the fact.}
 
 \item{verbose}{Print progress.}
+
+\item{strata}{Optional class labels (clinical groups) \strong{named by sample ID},
+covering every sample of \code{complementary}. When given, each iteration draws
+the \code{n_complementary} pool samples by stratified random sampling, as ERPM
+draws its fractions: \code{\link[=stratified_subsample]{stratified_subsample()}} with \code{size = n_complementary},
+so that the pool's class proportions are kept and the draw has exactly
+\code{n_complementary} samples; within a class, the draw order follows the
+order of \code{complementary}. Used to build a composition-neutral ERP
+condition (the anchors with a cohort-like complement). \code{NULL} (default,
+the published analyses): simple random sampling with \code{\link[=draw_complementary]{draw_complementary()}}.}
+
+\item{strata_order}{Order in which the classes are drawn; default as in
+\code{\link[=stratified_subsample]{stratified_subsample()}}.}
 }
 \value{
 An object of class \code{erp_result}, a list with:

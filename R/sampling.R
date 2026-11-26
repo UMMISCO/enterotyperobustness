@@ -40,28 +40,50 @@ draw_complementary <- function(pool, n, seed, replace = FALSE) {
 #'   draw order follows the order of `names(classes)` (bioclinical row order in
 #'   the 2022 runs), so that order matters for reproduction too.
 #' @param replace Sample with replacement (never in the published analyses).
+#' @param size Alternative to `fraction`: draw exactly `size` samples. The class
+#'   quotas are then the class proportions times `size`, rounded by the largest
+#'   remainder method so that they add up to `size` (remainder ties go to the
+#'   class drawn first in `class_order`). Not used by the published analyses;
+#'   used to draw stratified complementary sets of a fixed size for [erp()]
+#'   (`strata`). Give either `fraction` or `size`.
 #' @return Character vector of drawn sample IDs, in draw order.
 #' @examples
 #' classes <- stats::setNames(rep(c("1", "2a", "2b"), c(10, 6, 4)), sprintf("s%02d", 1:20))
 #' stratified_subsample(classes, 0.5, seed = 1)
+#' stratified_subsample(classes, seed = 1, size = 7)
 #' @export
-stratified_subsample <- function(classes, fraction, seed,
+stratified_subsample <- function(classes, fraction = NULL, seed,
                                  class_order = sort(unique(as.character(classes)), method = "radix"),
-                                 replace = FALSE) {
+                                 replace = FALSE, size = NULL) {
   if (is.null(names(classes)) || any(names(classes) == "")) {
     stop("`classes` must be named by sample ID.")
   }
   if (anyDuplicated(names(classes))) stop("`classes` has duplicated sample IDs, e.g. ", names(classes)[duplicated(names(classes))][1])
   if (!all(as.character(classes) %in% class_order)) stop("`class_order` must contain every class.")
-  if (!is.numeric(fraction) || length(fraction) != 1 || fraction <= 0 || fraction > 1) {
+  if (is.null(fraction) == is.null(size)) stop("Give either `fraction` or `size`.")
+  if (!is.null(fraction) && (!is.numeric(fraction) || length(fraction) != 1 || fraction <= 0 || fraction > 1)) {
     stop("`fraction` must be a single number in (0, 1].")
+  }
+  if (!is.null(size)) {
+    size <- check_count(size, "size")
+    if (!replace && size > length(classes)) stop(sprintf("Cannot draw %d of %d samples without replacement.", size, length(classes)))
   }
   ids <- names(classes)
   classes <- as.character(classes)          # as.character() drops names: keep them aside
   ids_by_class <- split(ids, factor(classes, levels = class_order))
   N <- length(classes)
-  total <- round(fraction * N)
-  quota <- vapply(ids_by_class, function(ids) round(length(ids) / N * total), numeric(1))
+  if (is.null(size)) {
+    total <- round(fraction * N)
+    quota <- vapply(ids_by_class, function(ids) round(length(ids) / N * total), numeric(1))
+  } else {                                  # largest remainder: quotas add up to `size` exactly
+    raw <- vapply(ids_by_class, length, integer(1)) / N * size
+    quota <- floor(raw)
+    left <- size - sum(quota)
+    if (left > 0) {
+      extra <- order(-(raw - quota), seq_along(raw))[seq_len(left)]
+      quota[extra] <- quota[extra] + 1
+    }
+  }
   local_seed(seed)
   drawn <- lapply(seq_along(ids_by_class), function(g) {
     ids <- ids_by_class[[g]]
