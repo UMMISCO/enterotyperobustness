@@ -3,7 +3,7 @@
 # 02m  Bootstrap confidence intervals for ERPM robustness, with the enterotypes
 #      named by matching to the full cohort (Reviewer 1, major points 1 and 6)
 #
-# Self-contained: does not need scripts 00, 02 or 03b.
+# Self-contained: does not need scripts 00 or 02.
 #   1. Reference: a DMM (K = 4, seed 314) fitted on the full cohort and named with
 #      the Bacteroides-rank rule; its four centroids define Bact1, Bact2, Prevotella
 #      and Ruminococcus.
@@ -29,7 +29,7 @@
 #          fig4B_ci.csv matching_by_fraction.csv rank_vs_matched_3A.csv,
 #          Figure3A.pdf Figure3B.pdf Figure4A.pdf Figure4B.pdf CI_comparison.pdf
 #          Figure3A_rank_vs_matched.pdf, summary.txt
-# Caches : out/cache/reference_fit.rds (shared with scripts 03, 03b, 08),
+# Caches : out/cache/reference_fit.rds (shared with scripts 03 and 08),
 #          out/cache/02m_matched/<file>.rds (one per fraction, resumable)
 # Usage  : Rscript inst/scripts/revision/02m_bootstrap_CI_ERPM_matched.R [n_cores]
 #          (fractions are named in parallel; each worker holds one environment and

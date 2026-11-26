@@ -17,7 +17,7 @@ cd "$(dirname "$0")/../../.."
 [ -f "$METACARDIS_DATA" ] || { echo "METACARDIS_DATA is not a file"; exit 1; }
 N_CORES="${N_CORES:-8}"
 mkdir -p out/logs
-scripts=(00_cache_erpm 01_paired_tests_ERP 01b_mixed_models_ERP 02_bootstrap_CI_ERPM 03_cluster_matching
+scripts=(00_cache_erpm 01_paired_tests_ERP 01b_mixed_models_ERP 02_bootstrap_CI_ERPM 02m_bootstrap_CI_ERPM_matched 02c_plot_rank_vs_matched_ERPM 03_cluster_matching
          05_anomaly_tables 06_core_variable_sensitivity 07_size_baseline 08_erp_rerun_matched
          09_alt_clustering_PAM_JSD 10_alt_K)
 echo "run_all started $(date) on commit $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" | tee out/logs/run_all.log
