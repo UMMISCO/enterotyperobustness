@@ -31,8 +31,9 @@
 # Inputs : METACARDIS_DATA (master table, clinical groups, richness), mirror (the
 #          2022 ERP experiments, core/variable lists)
 # Outputs: out/12_erp_stratified/  anchors.csv composition.csv tests.csv
-#          transitions.csv prevalence.csv context.csv, prevalence.pdf
-#          transitions.pdf entropy.pdf context.pdf, summary.txt
+#          transitions.csv prevalence.csv context.csv permutation_cells.csv
+#          robustness_mean_sd.csv, prevalence.pdf transitions.pdf entropy.pdf
+#          context.pdf summary_plot.pdf, summary.txt
 # Caches : out/cache/reference_fit.rds (shared with 02m, 03, 08),
 #          out/cache/12_erp_stratified_<anchor set>.rds
 # Usage  : Rscript inst/scripts/revision/12_erp_stratified_complement.R [n_cores]
@@ -146,7 +147,7 @@ composition <- do.call(rbind, comp_rows); rownames(composition) <- NULL
 write.csv(composition, file.path(out, "composition.csv"), row.names = FALSE)
 
 # ---- 4. Own-group vs stratified, per anchor set and naming ------------------------------------
-anchor_rows <- list(); test_rows <- list(); trans_rows <- list(); prev_rows <- list()
+anchor_rows <- list(); test_rows <- list(); trans_rows <- list(); prev_rows <- list(); cell_rows <- list()
 for (aset in names(runs)) for (naming in c("rank", "matched")) {
   res <- runs[[aset]]; L <- res$labels[[naming]]; anchors <- res$anchors
   f_own <- assignment_frequency(L$own); f_str <- assignment_frequency(L$stratified)
@@ -167,6 +168,8 @@ for (aset in names(runs)) for (naming in c("rank", "matched")) {
   anchor_rows[[paste(aset, naming)]] <- a
   lab <- cbind(own = a$consensus_own, stratified = a$consensus_stratified)
   pt <- anchor_permutation_test(lab, n_perm = n_perm, seed = seed)
+  cell_rows[[paste(aset, naming)]] <- cbind(anchor_set = aset, naming = naming, n = pt$n, n_perm = pt$n_perm,
+                                            statistic = pt$statistic, p_global = pt$p, pt$cells)
   mc <- do.call(rbind, lapply(ent, function(e) { q <- cochran_q_test(lab, e)
     data.frame(test = paste("McNemar", e), statistic = q$test$statistic, p = q$pairwise$p,
                own = 100 * q$prevalence[["own"]], stratified = 100 * q$prevalence[["stratified"]]) }))
@@ -188,10 +191,12 @@ for (aset in names(runs)) for (naming in c("rank", "matched")) {
 }
 bind <- function(l) { d <- do.call(rbind, l); rownames(d) <- NULL; d }
 anchors_df <- bind(anchor_rows); tests <- bind(test_rows); trans <- bind(trans_rows); prev <- bind(prev_rows)
+cells <- bind(cell_rows)
 write.csv(anchors_df, file.path(out, "anchors.csv"), row.names = FALSE)
 write.csv(tests, file.path(out, "tests.csv"), row.names = FALSE)
 write.csv(trans, file.path(out, "transitions.csv"), row.names = FALSE)
 write.csv(prev, file.path(out, "prevalence.csv"), row.names = FALSE)
+write.csv(cells, file.path(out, "permutation_cells.csv"), row.names = FALSE)
 
 # ---- 5. Context: every published ERP condition of the anchor set vs the stratified condition (rank) --
 exps <- legacy_erp_experiments()
@@ -249,6 +254,51 @@ ggsave(file.path(out, "context.pdf"),
     labs(x = "anchors whose consensus differs from the stratified condition (%)", y = NULL, colour = NULL,
          title = "Distance of every published ERP condition from the composition-neutral (stratified) condition, rank naming") +
     theme_bw(), width = 10, height = 6)
+
+# ---- 6b. Summary figure: mean robustness (A) and consensus alluvials, rank (B) and matched (C) naming --
+# Alluvials: each anchor's consensus enterotype with the own-group complement (left) and the
+# stratified complement (right). Stars: cells of the permutation Chi-square (anchors as blocks)
+# with BH-adjusted p < 0.05, signed by the adjusted residual (+ more, - fewer anchors than expected).
+if (requireNamespace("ggalluvial", quietly = TRUE) && requireNamespace("patchwork", quietly = TRUE)) {
+  library(patchwork)
+  rob <- rbind(data.frame(anchors_df[, c("anchor_set", "naming")], condition = "own", robustness = anchors_df$robustness_own),
+               data.frame(anchors_df[, c("anchor_set", "naming")], condition = "stratified", robustness = anchors_df$robustness_stratified))
+  rob_m <- stats::aggregate(robustness ~ anchor_set + naming + condition, rob, function(v) c(mean = mean(v), sd = stats::sd(v)))
+  rob_m <- data.frame(rob_m[, 1:3], mean = rob_m$robustness[, "mean"], sd = rob_m$robustness[, "sd"])
+  rob_m$naming <- factor(rob_m$naming, c("rank", "matched"))
+  write.csv(rob_m, file.path(out, "robustness_mean_sd.csv"), row.names = FALSE)
+  p_rob <- ggplot(rob_m, aes(anchor_set, mean, fill = condition)) +
+    geom_col(position = position_dodge(width = 0.9), alpha = 0.5) +
+    geom_errorbar(aes(ymin = mean - sd, ymax = mean + sd, colour = condition), position = position_dodge(width = 0.9), width = 0.2) +
+    scale_fill_manual(values = cond_cols) + scale_colour_manual(values = cond_cols) +
+    labs(x = "Anchor set", y = "Mean robustness of the anchors (± SD)", fill = "complement set", colour = "complement set", title = "A") +
+    facet_grid(. ~ naming) + theme_bw()
+  ent_lv <- names(enterotype_colours())          # ggalluvial stacks the first level on top
+  alluvial <- function(nm, title, subtitle) {     # one panel per anchor set (ggalluvial computes per panel)
+    a <- anchors_df[anchors_df$naming == nm, ]
+    long <- rbind(data.frame(anchor_set = a$anchor_set, sample = a$sample, condition = "own", enterotype = a$consensus_own),
+                  data.frame(anchor_set = a$anchor_set, sample = a$sample, condition = "stratified", enterotype = a$consensus_stratified))
+    long$enterotype <- factor(long$enterotype, ent_lv)
+    st <- cells[cells$naming == nm, ]
+    st$enterotype <- factor(st$enterotype, ent_lv)
+    st <- st[order(st$anchor_set, st$condition, st$enterotype), ]
+    st$y <- stats::ave(st$observed, st$anchor_set, st$condition,
+                       FUN = function(o) sum(o) - (cumsum(o) - o / 2))  # stratum centres, counted from the top
+    st <- st[st$p_adj < 0.05, ]
+    st$label <- paste0(ifelse(st$residual > 0, "+", "-"), ifelse(st$p_adj < 0.001, "***", ifelse(st$p_adj < 0.01, "**", "*")))
+    st$anchor_set <- factor(st$anchor_set, levels(anchors_df$anchor_set))
+    ggplot(long, aes(x = condition, stratum = enterotype, alluvium = sample, fill = enterotype)) +
+      ggalluvial::geom_flow(stat = "alluvium") + ggalluvial::geom_stratum() +
+      geom_text(data = st, aes(x = condition, y = y, label = label), inherit.aes = FALSE, size = 5, fontface = "bold") +
+      scale_fill_manual(values = enterotype_colours(), name = "enterotype", drop = FALSE) +
+      facet_grid(. ~ anchor_set) + labs(x = "Complement set", y = "Anchors", title = title, subtitle = subtitle) +
+      theme_bw() + theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5), legend.position = "bottom")
+  }
+  p_rank <- alluvial("rank", "B", "Rank naming"); p_match <- alluvial("matched", "C", "Matched naming")
+  pdf(file.path(out, "summary_plot.pdf"), height = 10, width = 12)
+  print(p_rob + p_rank + p_match + plot_layout(design = "\n#AA#\nBBCC\n"))
+  invisible(dev.off())
+} else message("summary_plot.pdf skipped: packages ggalluvial and patchwork are needed.")
 
 # ---- 7. Summary -----------------------------------------------------------------------------------
 sink(file.path(out, "summary.txt"))
