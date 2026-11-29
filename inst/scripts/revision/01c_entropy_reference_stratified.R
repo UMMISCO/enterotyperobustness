@@ -12,17 +12,27 @@
 # Reads only the existing outputs of script 01; does not rerun 01 and does not touch
 # out/01_paired_tests or out/01b_mixed_models, so the 01b version stays available for
 # comparison.
+#
+# Mode `concordant` (first argument): the linear mixed model is refitted with the
+# enterotype fixed at the reference condition (entropy ~ condition x reference label +
+# (1 | individual), emmeans contrasts, BH within stratum), and only the pairs significant
+# under both analyses get a bracket; its stars follow the larger of the two adjusted p.
+# Written to out/01c_reference_stratified_concordant/, with concordance.csv.
 # Inputs : the saved figure objects (mirror), out/01_paired_tests/tableS4_paired.csv and
 #          label_tests_chisqOnly_meltedFormat.csv (script 01).
 # Outputs: out/01c_reference_stratified/  Figure1C.pdf Figure1F.pdf Figure2C.pdf
 #          Figure2F.pdf, Figure1_BCEF.pdf, Figure2_BCEF.pdf, summary.txt
+# Usage  : Rscript inst/scripts/revision/01c_entropy_reference_stratified.R [concordant]
 # ------------------------------------------------------------------------------
 suppressMessages({ pkgload::load_all(".", quiet = TRUE); library(ggplot2); library(patchwork) })
 mirror <- Sys.getenv("ENTEROTYPES_MIRROR")
 if (!nzchar(mirror) || !dir.exists(mirror)) stop("Set ENTEROTYPES_MIRROR to the directory holding the 2022 analyses (private, not distributed).")
 fig <- file.path(mirror, "analyses/9.analyses_mars2026")
 s01 <- "out/01_paired_tests"
-out <- "out/01c_reference_stratified"; dir.create(out, showWarnings = FALSE, recursive = TRUE)
+args <- commandArgs(trailingOnly = TRUE)
+mode <- if (length(args) && args[1] == "concordant") "concordant" else "rank"
+out <- if (mode == "concordant") "out/01c_reference_stratified_concordant" else "out/01c_reference_stratified"
+dir.create(out, showWarnings = FALSE, recursive = TRUE)
 f_pw <- file.path(s01, "tableS4_paired.csv"); f_cells <- file.path(s01, "label_tests_chisqOnly_meltedFormat.csv")
 for (f in c(f_pw, f_cells)) if (!file.exists(f)) stop("Missing ", f, ": run script 01 first.")
 ent_levels <- c("Bact2", "Prevotella", "Ruminococcus", "Bact1")
@@ -58,18 +68,35 @@ pw_all <- utils::read.csv(f_pw, stringsAsFactors = FALSE)
 cells <- utils::read.csv(f_cells, stringsAsFactors = FALSE)
 
 # ---- 2. Entropy panels: reference stratification, Friedman/Conover brackets --------------
-ent_plots <- list()
+ent_plots <- list(); conc <- list()
+pair_key <- function(st, a, b) paste(st, pmin(a, b), pmax(a, b), sep = "|")
 for (k in names(designs)) {
   d <- designs[[k]]
   pw <- pw_all[pw_all$design == k, c("stratum", "cond1", "cond2", "p", "p_adj")]
   if (!nrow(pw)) stop("no pairwise rows for ", k, " in ", f_pw)
+  if (mode == "concordant") {
+    lm <- mixed_entropy_model(d, label = "reference_label")$pairwise
+    pw$p_adj_conover <- pw$p_adj
+    pw$p_adj_lmm <- lm$p_adj[match(pair_key(pw$stratum, pw$cond1, pw$cond2), pair_key(lm$stratum, lm$cond1, lm$cond2))]
+    if (anyNA(pw$p_adj_lmm)) stop(k, ": some Friedman/Conover pairs have no mixed-model contrast")
+    pw$concordant <- pw$p_adj_conover < 0.05 & pw$p_adj_lmm < 0.05
+    pw$p_adj <- ifelse(pw$concordant, pmax(pw$p_adj_conover, pw$p_adj_lmm), 1)   # bracket only if both; stars from the larger p
+    conc[[k]] <- cbind(design = k, panel = panel[[k]], pw[, c("stratum", "cond1", "cond2", "p_adj_conover", "p_adj_lmm", "concordant")])
+  }
   pe <- plot_entropy(d, stratum = "reference_label", pairwise = pw, condition_levels = levels(d$condition)) +
     ggplot2::labs(title = NULL)
   ent_plots[[k]] <- pe
   ggplot2::ggsave(file.path(out, paste0(gsub(" ", "", panel[[k]]), ".pdf")),
                   pe + ggplot2::labs(title = sprintf("%s: anchors stratified by their enterotype in %s", panel[[k]], attr(d, "reference")),
-                                     subtitle = "Friedman + Conover, BH within stratum: * p < 0.05, ** p < 0.01, *** p < 0.001"),
+                                     subtitle = if (mode == "concordant")
+                                       "Brackets: significant under Friedman + Conover and under the LMM with the reference label (BH); stars: larger adjusted p" else
+                                       "Friedman + Conover, BH within stratum: * p < 0.05, ** p < 0.01, *** p < 0.001"),
                   width = 11, height = 4)
+}
+
+if (mode == "concordant") {
+  conc <- do.call(rbind, conc); rownames(conc) <- NULL
+  utils::write.csv(conc, file.path(out, "concordance.csv"), row.names = FALSE)
 }
 
 # ---- 3. Alluvial panels with the cell-level permutation marks (as in 01b section 6) -------
@@ -99,7 +126,14 @@ ggplot2::ggsave(file.path(out, "Figure2_BCEF.pdf"), fig2, width = 13.6, height =
 sink(file.path(out, "summary.txt"))
 cat("01c  Entropy panels with the reference-condition stratification, run", format(Sys.time()), "\n")
 cat("Brackets: Friedman + Conover of script 01 (", f_pw, ", modified ", format(file.info(f_pw)$mtime), ")\n", sep = "")
+cat("Mode:", mode, "\n")
 cat("Compare with out/01b_mixed_models/ (LMM, label per condition).\n\n")
+if (mode == "concordant") {
+  cat("Pairs significant (BH < 0.05): Conover", sum(conc$p_adj_conover < 0.05), "| LMM with reference label", sum(conc$p_adj_lmm < 0.05),
+      "| both (drawn)", sum(conc$concordant), "of", nrow(conc), "\n")
+  print(table(conover = conc$p_adj_conover < 0.05, lmm = conc$p_adj_lmm < 0.05))
+  cat("\n")
+}
 for (k in names(designs)) {
   d <- designs[[k]]; pw <- pw_all[pw_all$design == k, ]
   cat("--", k, panel[[k]], "| reference", attr(d, "reference"), "| anchors per stratum:\n")
