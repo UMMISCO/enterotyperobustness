@@ -32,11 +32,13 @@ a sample; a per-condition label would break the pairing.}
 
 \item{pairwise}{Data frame with \code{stratum}, \code{cond1}, \code{cond2}, \code{p_adj} (and
 optionally \code{p}). Brackets are drawn for pairs with \code{p_adj < alpha},
-labelled \code{"**"}; if \code{also_raw} is \code{TRUE}, pairs with only \code{p < alpha} get \code{"*"}.}
+labelled on the graded scale \code{"*"} (\code{p_adj < alpha}), \code{"**"} (\code{< 0.01}) and
+\code{"***"} (\code{< 0.001}), as in the alluvial panels; if \code{also_raw} is \code{TRUE},
+pairs with only an unadjusted \code{p < alpha} get \code{"(*)"}.}
 
 \item{alpha}{Significance level.}
 
-\item{also_raw}{Draw single-star brackets for raw p < alpha.}
+\item{also_raw}{Draw \code{"(*)"} brackets for pairs significant only before adjustment.}
 
 \item{colours}{Named vector of fill colours per stratum.}
 

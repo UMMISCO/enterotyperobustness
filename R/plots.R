@@ -16,9 +16,11 @@ enterotype_colours <- function() {
 #' @inheritParams paired_entropy_test
 #' @param pairwise Data frame with `stratum`, `cond1`, `cond2`, `p_adj` (and
 #'   optionally `p`). Brackets are drawn for pairs with `p_adj < alpha`,
-#'   labelled `"**"`; if `also_raw` is `TRUE`, pairs with only `p < alpha` get `"*"`.
+#'   labelled on the graded scale `"*"` (`p_adj < alpha`), `"**"` (`< 0.01`) and
+#'   `"***"` (`< 0.001`), as in the alluvial panels; if `also_raw` is `TRUE`,
+#'   pairs with only an unadjusted `p < alpha` get `"(*)"`.
 #' @param alpha Significance level.
-#' @param also_raw Draw single-star brackets for raw p < alpha.
+#' @param also_raw Draw `"(*)"` brackets for pairs significant only before adjustment.
 #' @param colours Named vector of fill colours per stratum.
 #' @param condition_levels Order of the conditions on the x axis.
 #' @return A ggplot object.
@@ -44,7 +46,8 @@ plot_entropy <- function(data, sample = "sample", condition = "condition", value
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5))
   if (!is.null(pairwise) && nrow(pairwise)) {
     pw <- pairwise
-    pw$label <- ifelse(pw$p_adj < alpha, "**", ifelse(also_raw & !is.null(pw$p) & pw$p < alpha, "*", ""))
+    pw$label <- ifelse(pw$p_adj < min(alpha, 0.001), "***", ifelse(pw$p_adj < min(alpha, 0.01), "**",
+                ifelse(pw$p_adj < alpha, "*", ifelse(also_raw & !is.null(pw$p) & pw$p < alpha, "(*)", ""))))
     pw <- pw[pw$label != "", ]
     if (nrow(pw)) {
       lev <- levels(d$.cond)
