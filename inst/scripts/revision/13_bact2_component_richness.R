@@ -21,7 +21,9 @@
 #
 # Inputs : mirror (stored ERP fits, read without refitting), METACARDIS_DATA.
 # Outputs: out/13_bact2_component/  per_fit.csv, summary_by_condition.csv,
-#          Bact2_component_richness.pdf, summary.txt
+#          Bact2_component_richness.pdf (all member groups, one page per measure),
+#          FigureS11B.pdf (Supplementary Figure S11B: all members of the Bact2 component,
+#          gene richness | Bacteroides side by side), summary.txt
 # ------------------------------------------------------------------------------
 suppressMessages({ pkgload::load_all(".", quiet = TRUE); library(ggplot2) })
 source("inst/scripts/metacardis_data.R")
@@ -107,6 +109,23 @@ pdf(file.path(out, "Bact2_component_richness.pdf"), width = 12, height = 13)
 print(g("richness", "mean gene richness of the members (genes at 10 M reads)"))
 print(g("bacteroides", "mean relative abundance of Bacteroides of the members"))
 invisible(dev.off())
+
+# Supplementary Figure S11B: all members of the Bact2 component, the two measures side by side
+if (!requireNamespace("patchwork", quietly = TRUE)) stop("Package patchwork is needed for FigureS11B.pdf.")
+sb <- pd[pd$members == lev_members[["bact2_all"]], ]
+gb <- function(var, ylab, pct = FALSE) {
+  p <- ggplot(sb, aes(experiment, .data[[var]], fill = condition)) +
+    geom_boxplot(outlier.size = 0.3) + facet_grid(. ~ anchor_set, scales = "free_x", space = "free_x") +
+    scale_fill_manual(values = c(`own clinical group` = "#4DB6AC", `other clinical group` = "grey80")) +
+    labs(x = "ERP condition", y = ylab, fill = "complementary samples") +
+    theme_bw() + theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "bottom")
+  if (pct) p + scale_y_continuous(labels = function(v) paste0(round(100 * v), "%")) else p
+}
+fig_b <- patchwork::wrap_plots(gb("richness", "Bact2 component: mean gene richness (10 M reads)"),
+                               gb("bacteroides", "Bact2 component: mean Bacteroides relative abundance", pct = TRUE),
+                               nrow = 1) + patchwork::plot_layout(guides = "collect") &
+  theme(legend.position = "bottom")
+ggsave(file.path(out, "FigureS11B.pdf"), fig_b, width = 15, height = 5.5)
 
 # ---- 4. Summary --------------------------------------------------------------------------
 sink(file.path(out, "summary.txt"))
