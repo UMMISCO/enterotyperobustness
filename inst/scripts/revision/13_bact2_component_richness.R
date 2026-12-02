@@ -137,17 +137,21 @@ ggsave(file.path(out, "FigureS11B.pdf"), fig_b, width = 15, height = 5.5)
 # ---- 3b. Supplementary Figure S11A: core vs variable Bact2 anchors ------------------------
 # Bacteroides relative to all genera (unclassified "-1" included), as in the published panel
 e_md <- new.env(); load(Sys.getenv("METACARDIS_DATA"), envir = e_md)
-g_all <- e_md$mcdb.sub$metagenomics$taxcomp$motu$scaled$down10$genus     # genera x samples
-bacteroides_all <- g_all["Bacteroides", ] / colSums(g_all)
+g_all <- as.matrix(e_md$mcdb.sub$metagenomics$taxcomp$motu$scaled$down10$genus)   # genera x samples (a data frame in the object)
+if (!"Bacteroides" %in% rownames(g_all)) stop("No Bacteroides row in the genus table")
+bacteroides_all <- stats::setNames(as.numeric(g_all["Bacteroides", ]) / colSums(g_all), colnames(g_all))
 rm(e_md, g_all); invisible(gc())
 st <- load_published_core_variable(fig)$table
 st <- st[st$enterotype == "Bact2", ]
 set_of <- c(healthy = "healthy", t2d = "T2D, metformin", obese = "obese")
-an <- data.frame(anchor_set = factor(set_of[st$anchor_set], levels = unname(set_of)), sample = st$sample,
+an <- data.frame(anchor_set = factor(unname(set_of[st$anchor_set]), levels = unname(set_of)), sample = st$sample,
                  group = factor(st$status, levels = c("core", "variable")),
                  richness = unname(richness[st$sample]),
                  bacteroides = unname(bacteroides_all[st$sample]),
                  bacteroides_classified = unname(bacteroides[st$sample]), stringsAsFactors = FALSE)
+stopifnot(ncol(an) == 6, nrow(an) == nrow(st))
+miss <- st$sample[is.na(an$richness) | is.na(an$bacteroides)]
+if (length(miss)) warning(length(miss), " Bact2 anchor(s) without gene richness or Bacteroides, e.g. ", miss[1], call. = FALSE)
 write.csv(an, file.path(out, "S11A_anchors.csv"), row.names = FALSE)
 stars <- function(p) ifelse(is.na(p), "", ifelse(p < 0.001, "***", ifelse(p < 0.01, "**", ifelse(p < 0.05, "*", "ns"))))
 tests <- do.call(rbind, lapply(c("richness", "bacteroides", "bacteroides_classified"), function(v)
