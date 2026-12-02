@@ -20,16 +20,23 @@
 # of the condition has a higher value than a fit of the own-group condition.
 #
 # Inputs : mirror (stored ERP fits, read without refitting), METACARDIS_DATA.
+# Supplementary Figure S11A (E. Belda, Dec 2026): gene richness and Bacteroides relative
+# abundance of the core and variable Bact2 anchors of each anchor set (published lists),
+# Wilcoxon rank-sum tests. Bacteroides is relative to all genera, the unclassified one
+# included, as in the published panel; the summary also gives it relative to the classified
+# genera (the clustering table, used by panel B) so that the two can be compared.
+#
 # Outputs: out/13_bact2_component/  per_fit.csv, summary_by_condition.csv,
 #          Bact2_component_richness.pdf (all member groups, one page per measure),
-#          FigureS11B.pdf (Supplementary Figure S11B: all members of the Bact2 component,
-#          gene richness | Bacteroides side by side), summary.txt
+#          FigureS11A.pdf, FigureS11B.pdf, FigureS11.pdf (A above B), S11A_anchors.csv,
+#          S11A_tests.csv, summary.txt
 # ------------------------------------------------------------------------------
 suppressMessages({ pkgload::load_all(".", quiet = TRUE); library(ggplot2) })
 source("inst/scripts/metacardis_data.R")
 mirror <- Sys.getenv("ENTEROTYPES_MIRROR")
 if (!nzchar(mirror) || !dir.exists(mirror)) stop("Set ENTEROTYPES_MIRROR to the directory holding the 2022 analyses (private, not distributed).")
 exp_dir <- file.path(mirror, "analyses/2.Estimating_DMM/Article/Experiments")
+fig <- file.path(mirror, "analyses/9.analyses_mars2026")
 out <- "out/13_bact2_component"; dir.create(out, showWarnings = FALSE, recursive = TRUE)
 
 md <- load_metacardis_data(); A <- md$abundance
@@ -127,6 +134,48 @@ fig_b <- patchwork::wrap_plots(gb("richness", "Bact2 component: mean gene richne
   theme(legend.position = "bottom")
 ggsave(file.path(out, "FigureS11B.pdf"), fig_b, width = 15, height = 5.5)
 
+# ---- 3b. Supplementary Figure S11A: core vs variable Bact2 anchors ------------------------
+# Bacteroides relative to all genera (unclassified "-1" included), as in the published panel
+e_md <- new.env(); load(Sys.getenv("METACARDIS_DATA"), envir = e_md)
+g_all <- e_md$mcdb.sub$metagenomics$taxcomp$motu$scaled$down10$genus     # genera x samples
+bacteroides_all <- g_all["Bacteroides", ] / colSums(g_all)
+rm(e_md, g_all); invisible(gc())
+st <- load_published_core_variable(fig)$table
+st <- st[st$enterotype == "Bact2", ]
+set_of <- c(healthy = "healthy", t2d = "T2D, metformin", obese = "obese")
+an <- data.frame(anchor_set = factor(set_of[st$anchor_set], levels = unname(set_of)), sample = st$sample,
+                 group = factor(st$status, levels = c("core", "variable")),
+                 richness = unname(richness[st$sample]),
+                 bacteroides = unname(bacteroides_all[st$sample]),
+                 bacteroides_classified = unname(bacteroides[st$sample]), stringsAsFactors = FALSE)
+write.csv(an, file.path(out, "S11A_anchors.csv"), row.names = FALSE)
+stars <- function(p) ifelse(is.na(p), "", ifelse(p < 0.001, "***", ifelse(p < 0.01, "**", ifelse(p < 0.05, "*", "ns"))))
+tests <- do.call(rbind, lapply(c("richness", "bacteroides", "bacteroides_classified"), function(v)
+  do.call(rbind, lapply(levels(an$anchor_set), function(a) {
+    d <- an[an$anchor_set == a & !is.na(an[[v]]), ]
+    x <- d[[v]][d$group == "core"]; y <- d[[v]][d$group == "variable"]
+    p <- if (length(x) && length(y)) suppressWarnings(stats::wilcox.test(x, y)$p.value) else NA_real_
+    data.frame(measure = v, anchor_set = a, n_core = length(x), n_variable = length(y),
+               median_core = stats::median(x), median_variable = stats::median(y), p = p, stars = stars(p))
+  }))))
+write.csv(tests, file.path(out, "S11A_tests.csv"), row.names = FALSE)
+ga <- function(var, ylab, pct = FALSE) {
+  tt <- tests[tests$measure == var, ]
+  lab <- data.frame(anchor_set = factor(tt$anchor_set, levels = levels(an$anchor_set)), label = tt$stars,
+                    y = tapply(an[[var]], an$anchor_set, max, na.rm = TRUE)[tt$anchor_set] * 1.06)
+  p <- ggplot(an, aes(group, .data[[var]])) + geom_boxplot() +
+    geom_text(data = lab, aes(x = 1.5, y = y, label = label), inherit.aes = FALSE, size = 4) +
+    facet_grid(. ~ anchor_set) + labs(x = "Bact2 anchors", y = ylab) +
+    theme_bw() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  if (pct) p + scale_y_continuous(labels = function(v) paste0(round(100 * v), "%")) else p
+}
+fig_a <- patchwork::wrap_plots(ga("richness", "microbial gene richness (10 M reads)"),
+                               ga("bacteroides", "Bacteroides relative abundance", pct = TRUE), nrow = 1)
+ggsave(file.path(out, "FigureS11A.pdf"), fig_a, width = 12, height = 5)
+fig_s11 <- patchwork::wrap_plots(patchwork::wrap_elements(full = fig_a), patchwork::wrap_elements(full = fig_b), ncol = 1,
+                                 heights = c(1, 1.15)) + patchwork::plot_annotation(tag_levels = list(c("A", "B")))
+ggsave(file.path(out, "FigureS11.pdf"), fig_s11, width = 15, height = 12)
+
 # ---- 4. Summary --------------------------------------------------------------------------
 sink(file.path(out, "summary.txt"))
 cat("13  Bact2 component per ERP condition, run", format(Sys.time()), "\n")
@@ -141,6 +190,11 @@ show <- function(m) {
                    bacteroides = sprintf("%.3f", x$bacteroides_median), check.names = FALSE), row.names = FALSE)
 }
 for (m in names(lev_members)) { cat("==", lev_members[[m]], "\n"); show(m); cat("\n") }
+cat("== Supplementary Figure S11A: core vs variable Bact2 anchors, Wilcoxon rank-sum tests\n",
+    "   (expected group sizes, as in Supplementary Table S6: healthy 10/21, T2D 58/17, obese 37/27)\n")
+print(transform(tests, median_core = signif(median_core, 4), median_variable = signif(median_variable, 4), p = signif(p, 2)), row.names = FALSE)
+cat("   bacteroides = relative to all genera (published panel); bacteroides_classified = relative to the\n",
+    "   classified genera (clustering table, panel B)\n\n")
 cat("Session:\n"); print(sessionInfo())
 sink()
 cat(readLines(file.path(out, "summary.txt"), n = 90), sep = "\n")
