@@ -22,9 +22,9 @@
 # Inputs : mirror (stored ERP fits, read without refitting), METACARDIS_DATA.
 # Supplementary Figure S11A (E. Belda, Dec 2026): gene richness and Bacteroides relative
 # abundance of the core and variable Bact2 anchors of each anchor set (published lists),
-# Wilcoxon rank-sum tests. Bacteroides is relative to all genera, the unclassified one
-# included, as in the published panel; the summary also gives it relative to the classified
-# genera (the clustering table, used by panel B) so that the two can be compared.
+# Wilcoxon rank-sum tests. Bacteroides is relative to the classified genera (the clustering
+# table, as in panel B); the summary and S11A_tests.csv also give it relative to all genera,
+# the unclassified one included, as in E. Belda's first version of the panel.
 #
 # Outputs: out/13_bact2_component/  per_fit.csv, summary_by_condition.csv,
 #          Bact2_component_richness.pdf (all member groups, one page per measure),
@@ -174,7 +174,7 @@ ga <- function(var, ylab, pct = FALSE) {
   if (pct) p + scale_y_continuous(labels = function(v) paste0(round(100 * v), "%")) else p
 }
 fig_a <- patchwork::wrap_plots(ga("richness", "microbial gene richness (10 M reads)"),
-                               ga("bacteroides", "Bacteroides relative abundance", pct = TRUE), nrow = 1)
+                               ga("bacteroides_classified", "Bacteroides relative abundance", pct = TRUE), nrow = 1)
 ggsave(file.path(out, "FigureS11A.pdf"), fig_a, width = 12, height = 5)
 fig_s11 <- patchwork::wrap_plots(patchwork::wrap_elements(full = fig_a), patchwork::wrap_elements(full = fig_b), ncol = 1,
                                  heights = c(1, 1.15)) + patchwork::plot_annotation(tag_levels = list(c("A", "B")))
@@ -197,8 +197,8 @@ for (m in names(lev_members)) { cat("==", lev_members[[m]], "\n"); show(m); cat(
 cat("== Supplementary Figure S11A: core vs variable Bact2 anchors, Wilcoxon rank-sum tests\n",
     "   (expected group sizes, as in Supplementary Table S6: healthy 10/21, T2D 58/17, obese 37/27)\n")
 print(transform(tests, median_core = signif(median_core, 4), median_variable = signif(median_variable, 4), p = signif(p, 2)), row.names = FALSE)
-cat("   bacteroides = relative to all genera (published panel); bacteroides_classified = relative to the\n",
-    "   classified genera (clustering table, panel B)\n\n")
+cat("   bacteroides_classified = relative to the classified genera (plotted in A, as in panel B);\n",
+    "   bacteroides = relative to all genera, unclassified included (for reference)\n\n")
 cat("Session:\n"); print(sessionInfo())
 sink()
 cat(readLines(file.path(out, "summary.txt"), n = 90), sep = "\n")
