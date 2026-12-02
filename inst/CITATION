@@ -18,6 +18,7 @@ bibentry(
               person("Edi", "Prifti"), person("Eugeni", "Belda")),
   year    = "2026",
   note    = "R package version 1.1.0",
+  doi     = "10.5281/zenodo.24748434",
   url     = "https://github.com/UMMISCO/enterotyperobustness",
-  textVersion = "Creus-Martí I, Zucker J-D, Clément K, Prifti E, Belda E (2026). enterotyperobustness: sampling-based evaluation of enterotype assignment stability (ERP and ERPM). R package version 1.1.0."
+  textVersion = "Creus-Martí I, Zucker J-D, Clément K, Prifti E, Belda E (2026). enterotyperobustness: sampling-based evaluation of enterotype assignment stability (ERP and ERPM). R package version 1.1.0. doi:10.5281/zenodo.24748434."
 )

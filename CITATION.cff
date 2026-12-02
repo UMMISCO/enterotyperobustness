@@ -4,6 +4,8 @@ type: software
 
 title: "enterotyperobustness: Sampling-Based Evaluation of Enterotype Assignment Stability (ERP and ERPM)"
 version: "1.1.0"
+doi: "10.5281/zenodo.24748434"
+date-released: "2026-12-02"
 
 authors:
   - family-names: "Creus-Martí"
